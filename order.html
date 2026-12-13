@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nexvora Order</title>
+<meta name="claude:search" content="Nexvora Order is the customer side of a cafe and restaurant ordering app. It uses the phone location to find the cafe or restaurant the diner is inside, shows its menu, and lets them add items and send the order. Similar to a location-based QR menu.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EEF3F1;--card:#fff;--ink:#14231F;--mut:#5F7069;--line:#D5DFDB;--pri:#0F4C45;--on:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0D1715;--card:#16231F;--ink:#E7F0ED;--mut:#93A59E;--line:#26362F;--pri:#4FB3A5;--on:#07201C;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0D1715;--card:#16231F;--ink:#E7F0ED;--mut:#93A59E;--line:#26362F;--pri:#4FB3A5;--on:#07201C;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px 16px 120px}
+h1{font-size:30px;line-height:1.1;margin:6px 0;font-weight:800}
+h2{font-size:18px;margin:22px 0 8px}
+p{margin:0 0 10px;color:var(--mut)}
+.pill{display:inline-block;background:var(--pri);color:var(--on);border-radius:99px;padding:3px 12px;font-weight:600;font-size:14px}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px}
+.price{font-weight:800}
+button,.btn{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:10px 14px;font-weight:600;background:var(--pri);color:var(--on);text-decoration:none;display:inline-block;text-align:center}
+button.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line);padding:6px 12px}
+button:focus-visible,.btn:focus-visible,input:focus{outline:3px solid var(--pri);outline-offset:1px}
+.qty{display:flex;align-items:center;gap:10px;flex:none}
+input{width:100%;padding:12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;margin-top:6px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px))}
+.bar>div{max-width:560px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.bar .btn{flex:none}
+.empty{color:var(--mut);padding:8px 0}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getFirestore, collection, getDocs, addDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+var db=getFirestore(initializeApp({apiKey:"AIzaSyBIPC0KE7UimsQuGido9yHS0T5P2sLtoI8",authDomain:"nexvora-dine.firebaseapp.com",projectId:"nexvora-dine",storageBucket:"nexvora-dine.firebasestorage.app",messagingSenderId:"159835194978",appId:"1:159835194978:web:87676790c3f0f3a0dc733b"}));
+var RADIUS=150,found=[],cur=null,state="locating",msg="",label="",cart={};
+function listPlaces(){return getDocs(collection(db,"places")).then(function(s){return s.docs.map(function(x){return x.data()})})}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function dist(a,b,c,d){var R=6371000,r=Math.PI/180,x=(c-a)*r,y=(d-b)*r,h=Math.sin(x/2)*Math.sin(x/2)+Math.cos(a*r)*Math.cos(c*r)*Math.sin(y/2)*Math.sin(y/2);return 2*R*Math.asin(Math.sqrt(h))}
+function total(){var t=0;(cur.menu||[]).forEach(function(i){t+=(cart[i.id]||0)*i.price});return t}
+function count(){var n=0;for(var k in cart)n+=cart[k];return n}
+function send(){
+  var tb=document.getElementById("tb"),nm=document.getElementById("cn"),t=tb?tb.value.trim():"",who=nm?nm.value.trim():"";
+  if(cur.type=="restaurant"&&!t){msg="Enter your table number.";return render()}
+  var items=[];(cur.menu||[]).forEach(function(i){if(cart[i.id])items.push({n:i.name,p:i.price,q:cart[i.id]})});
+  var code=Math.floor(100+Math.random()*900);label=cur.type=="restaurant"?"Table "+t:"Order #"+code;
+  var o={placeId:cur.uid,label:label,items:items,total:total(),status:"new",createdAt:Date.now()};if(who)o.customer=who.slice(0,40);
+  msg="";document.getElementById("send").disabled=true;
+  addDoc(collection(db,"orders"),o).then(function(){cart={};state="sent";render()}).catch(function(){msg="Could not send the order. Check your connection and try again.";render()})}
+function locate(){
+  state="locating";render();
+  if(!navigator.geolocation){state="denied";msg="Location is not available on this device.";return render()}
+  navigator.geolocation.getCurrentPosition(function(p){
+    listPlaces().then(function(all){
+      found=all.filter(function(r){return typeof r.lat=="number"&&typeof r.lng=="number"}).map(function(r){r.d=dist(p.coords.latitude,p.coords.longitude,r.lat,r.lng);return r}).filter(function(r){return r.d<=RADIUS}).sort(function(a,b){return a.d-b.d});
+      if(found.length==1){cur=found[0];state="menu"}else state=found.length?"pick":"none";msg="";render()
+    }).catch(function(){state="none";render()})
+  },function(){state="denied";msg="Allow location access in your browser so we can find the place you are in.";render()},{enableHighAccuracy:true,timeout:15000})}
+function render(){
+  var keep=document.getElementById("cn"),v=keep?keep.value:"",tk=document.getElementById("tb"),tv=tk?tk.value:"",h="";
+  if(state=="locating")h='<h1>Finding your place</h1><p>Checking which cafe or restaurant you are in.</p>';
+  else if(state=="denied")h='<h1>Location needed</h1><p>'+esc(msg)+'</p><button data-a="retry">Try again</button>';
+  else if(state=="none")h='<h1>No place found nearby</h1><p>We could not find a registered cafe or restaurant within '+RADIUS+' metres of you. Move closer to the entrance and try again.</p><button data-a="retry">Try again</button>';
+  else if(state=="sent")h='<h1>Order sent</h1><p>The staff at '+esc(cur.name)+' have your order.</p><div class="item"><b>'+esc(label)+'</b></div><button data-a="again">Order more</button>';
+  else if(state=="pick"){h='<h1>Which place are you in?</h1><p>More than one place is nearby.</p>';found.forEach(function(r,i){h+='<div class="item"><div><div>'+esc(r.name)+'</div><div class="mut">about '+Math.round(r.d)+' m away</div></div><button data-a="choose" data-i="'+i+'">Select</button></div>'})}
+  else{
+    h+='<span class="pill">'+(cur.type=="cafe"?"Cafe":"Restaurant")+'</span><h1>'+esc(cur.name)+'</h1>';
+    var menu=cur.menu||[];
+    if(!menu.length)h+='<p>This place has not added its menu yet.</p>';
+    var cats=[];menu.forEach(function(i){if(cats.indexOf(i.cat)<0)cats.push(i.cat)});
+    cats.forEach(function(c){h+='<h2>'+esc(c)+'</h2>';
+      menu.filter(function(i){return i.cat==c}).forEach(function(i){var q=cart[i.id]||0;
+        h+='<div class="item"><div><div>'+esc(i.name)+'</div><div class="price">₹'+i.price+'</div></div><div class="qty">'+
+        (q?'<button class="ghost" data-d="-1" data-i="'+i.id+'" aria-label="Remove one '+esc(i.name)+'">−</button><b>'+q+'</b>':'')+
+        '<button data-d="1" data-i="'+i.id+'" aria-label="Add one '+esc(i.name)+'">'+(q?'+':'Add')+'</button></div></div>'})});
+    if(menu.length){
+      if(cur.type=="restaurant")h+='<h2>Your table number</h2><input id="tb" inputmode="numeric" maxlength="3" placeholder="For example 5">';
+      h+='<h2>Your name (optional)</h2><input id="cn" autocomplete="given-name" maxlength="40" placeholder="So staff can call you">';
+      if(msg)h+='<p style="color:#C0392B">'+esc(msg)+'</p>';
+      var n=count();
+      h+='<div class="bar"><div><div><div style="color:var(--mut)">'+n+' item'+(n==1?'':'s')+'</div><div class="price" style="font-size:20px">₹'+total()+'</div></div>'+
+      (n?'<button id="send">Send order</button>':'<span class="empty">Add items to order</span>')+'</div></div>'}}
+  document.getElementById("app").innerHTML=h;
+  var c2=document.getElementById("cn");if(c2)c2.value=v;var t2=document.getElementById("tb");if(t2)t2.value=tv;
+  var s=document.getElementById("send");if(s)s.addEventListener("click",send)}
+document.addEventListener("click",function(e){var b=e.target.closest("[data-a],[data-d]");if(!b)return;
+  if(b.dataset.a=="retry")return locate();
+  if(b.dataset.a=="again"){state="menu";return render()}
+  if(b.dataset.a=="choose"){cur=found[+b.dataset.i];cart={};state="menu";return render()}
+  var id=b.dataset.i,d=parseInt(b.dataset.d);cart[id]=Math.max(0,(cart[id]||0)+d);if(!cart[id])delete cart[id];msg="";render()});
+locate();
+</script>
+</body>
+</html>

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nexvora Dine</title>
+<meta name="claude:search" content="Nexvora Dine is a simple management app for cafes and restaurants. An owner registers their place, picks Cafe or Restaurant, builds a menu, and takes orders. Cafes get quick token billing; restaurants get table-wise orders. Similar to a lightweight POS app.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EEF3F1;--card:#fff;--ink:#14231F;--mut:#5F7069;--line:#D5DFDB;--pri:#0F4C45;--on:#fff;--acc:#0F4C45;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root:not([data-theme="light"]){}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0D1715;--card:#16231F;--ink:#E7F0ED;--mut:#93A59E;--line:#26362F;--pri:#4FB3A5;--on:#07201C;--acc:#4FB3A5;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0D1715;--card:#16231F;--ink:#E7F0ED;--mut:#93A59E;--line:#26362F;--pri:#4FB3A5;--on:#07201C;--acc:#4FB3A5;color-scheme:dark}
+:root.rest{--acc:#8E2C3A}
+@media (prefers-color-scheme:dark){:root.rest:not([data-theme="light"]){--acc:#E58A98}}
+:root[data-theme="dark"].rest{--acc:#E58A98}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px}
+h1{font-size:30px;line-height:1.1;margin:8px 0 6px;font-weight:800}
+h2{font-size:18px;margin:20px 0 8px}
+p{margin:0 0 12px;color:var(--mut)}
+label{display:block;font-weight:600;margin:12px 0 4px}
+input,select{width:100%;padding:12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
+input:focus,select:focus,button:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:12px 16px;font-weight:600;background:var(--pri);color:var(--on)}
+button.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+button.sm{padding:6px 12px;font-size:14px}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.types{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
+.types button{background:var(--card);color:var(--ink);border:2px solid var(--line);padding:18px 10px;text-align:center}
+.types button.on{border-color:var(--acc);background:var(--acc);color:#fff}
+.types small{display:block;font-weight:400;opacity:.85}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.badge{display:inline-block;background:var(--acc);color:#fff;border-radius:99px;padding:2px 10px;font-size:13px;font-weight:600}
+.tabs{display:flex;gap:6px;margin:14px 0;border-bottom:1.5px solid var(--line)}
+.tabs button{background:transparent;color:var(--mut);border-radius:0;padding:10px 12px;border-bottom:3px solid transparent;margin-bottom:-1.5px}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--acc)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{background:var(--card);color:var(--ink);border:1.5px solid var(--line);padding:8px 12px}
+.chips button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.item{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border:0}
+.price{font-weight:800}
+.mut{color:var(--mut);font-size:14px}
+.stat{font-size:26px;font-weight:800}
+.done{opacity:.6}
+@media (prefers-reduced-motion:no-preference){button{transition:background .15s}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+var app=initializeApp({apiKey:"AIzaSyBIPC0KE7UimsQuGido9yHS0T5P2sLtoI8",authDomain:"nexvora-dine.firebaseapp.com",projectId:"nexvora-dine",storageBucket:"nexvora-dine.firebasestorage.app",messagingSenderId:"159835194978",appId:"1:159835194978:web:87676790c3f0f3a0dc733b"});
+var auth=getAuth(app),db=getFirestore(app),user=null,ready=false,authMsg='',unsub=null;
+var loc=null,S={r:null,menu:[],orders:[],n:0},tab='new',cart=[],target='',regType='cafe',rstArm=false;
+function syncRestaurant(){if(!user||!S.r)return;var d=Object.assign({},S.r,{menu:S.menu,uid:user.uid});delete d.phone;setDoc(doc(db,'places',user.uid),d).catch(function(){})}
+function save(){syncRestaurant()}
+function authv(){return '<h1>Nexvora Dine</h1><p>Log in to manage your cafe or restaurant.</p><label for="em">Email</label><input id="em" type="email" autocomplete="email"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password"><p id="err" style="color:#C0392B;margin-top:10px">'+esc(authMsg)+'</p><div class="row"><button data-a="login">Log in</button><button class="ghost" data-a="signup">Create account</button></div>'}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function $(id){return document.getElementById(id)}
+var CATS={cafe:['Coffee','Tea','Bakery','Snacks'],restaurant:['Starters','Mains','Breads','Desserts','Drinks']};
+function reg(){return '<h1>Register your place</h1><p>Set up once. The app adapts to your type.</p>'+
+'<label>Type</label><div class="types"><button data-a="type" data-v="cafe" class="on">Cafe<small>Quick tokens</small></button><button data-a="type" data-v="restaurant">Restaurant<small>Table-wise orders</small></button></div>'+
+'<label for="rn">Name of your place</label><input id="rn" autocomplete="organization">'+
+'<label for="ro">Owner name</label><input id="ro" autocomplete="name">'+
+'<label for="rp">WhatsApp number (with country code)</label><input id="rp" type="tel" inputmode="numeric" autocomplete="tel">'+
+'<label for="rc">City</label><input id="rc">'+
+'<label>Place location</label><button class="ghost" data-a="loc" style="width:100%">Use my current location</button><p id="ls" class="mut" style="margin:6px 0 0">Stand inside your place so nearby customers can find it.</p>'+
+'<div id="tw" style="display:none"><label for="rt">Number of tables</label><input id="rt" type="number" min="1" max="99" value="10"></div>'+
+'<p id="err" style="color:#C0392B;margin-top:10px"></p><button data-a="reg" style="width:100%">Register</button>'}
+function dash(){
+var r=S.r,t={new:'New order',orders:'Orders',menu:'Menu'};
+var h='<div class="head"><div><span class="badge">'+(r.type=='cafe'?'Cafe':'Restaurant')+'</span><h1>'+esc(r.name)+'</h1><p class="mut">'+esc(r.owner)+', '+esc(r.city)+'</p></div><button class="ghost sm" data-a="reset">'+'Log out'+'</button></div>';
+h+='<div class="tabs">';for(var k in t)h+='<button data-a="tab" data-v="'+k+'" class="'+(tab==k?'on':'')+'">'+t[k]+'</button>';h+='</div>';
+return h+(tab=='new'?vNew():tab=='orders'?vOrders():vMenu())}
+function vNew(){
+if(!S.menu.length)return '<div class="card">Your menu is empty. Add items first.<br><br><button data-a="tab" data-v="menu">Go to Menu</button></div>';
+var h='';
+if(S.r.type=='restaurant'){h+='<h2>Pick a table</h2><div class="chips">';for(var i=1;i<=S.r.tables;i++)h+='<button data-a="tbl" data-v="'+i+'" class="'+(target==i?'on':'')+'">'+i+'</button>';h+='</div>'}
+else h+='<p>Walk-in order at the counter.</p>';
+h+='<h2>Tap to add</h2><div class="chips">';
+S.menu.forEach(function(m){h+='<button data-a="add" data-v="'+m.id+'">'+esc(m.name)+' · ₹'+m.price+'</button>'});
+h+='</div><h2>Bill</h2><div class="card">';
+if(!cart.length)h+='<span class="mut">Nothing added yet.</span>';
+var tot=0;cart.forEach(function(c){tot+=c.p*c.q;h+='<div class="item"><span>'+esc(c.n)+'</span><span class="row" style="flex:none"><button class="ghost sm" data-a="dec" data-v="'+c.id+'" aria-label="Remove one">−</button><b>'+c.q+'</b><button class="ghost sm" data-a="add" data-v="'+c.id+'" aria-label="Add one">+</button></span></div>'});
+h+='<div class="item"><b>Total</b><span class="price">₹'+tot+'</span></div></div><button data-a="place" style="width:100%">Place order</button><p id="err" style="color:#C0392B;margin-top:8px"></p>';
+return h}
+function vOrders(){
+var sales=0,open=0;S.orders.forEach(function(o){sales+=o.total;if(o.status=='new')open++});
+var h='<div class="row"><div class="card"><div class="mut">Open</div><div class="stat">'+open+'</div></div><div class="card"><div class="mut">Total sales</div><div class="stat">₹'+sales+'</div></div></div>';
+if(!S.orders.length)return h+'<p>No orders yet. Place one from New order.</p>';
+S.orders.slice().reverse().forEach(function(o){
+h+='<div class="card '+(o.status=='done'?'done':'')+'"><div class="head"><b>'+esc(o.label)+'</b><span class="price">₹'+o.total+'</span></div><div class="mut">'+o.items.map(function(i){return esc(i.n)+' ×'+i.q}).join(', ')+'</div><div style="margin-top:8px">'+(o.status=='new'?'<button class="sm" data-a="done" data-v="'+o.id+'">'+(S.r.type=='cafe'?'Mark served':'Mark served and paid')+'</button>':'<span class="mut">Completed</span>')+'</div></div>'});
+return h+'<button class="ghost" data-a="clear">Clear completed</button>'}
+function vMenu(){
+var cs=CATS[S.r.type],h='<div class="card"><label for="mn" style="margin-top:0">Item name</label><input id="mn"><div class="row"><div><label for="mp">Price (₹)</label><input id="mp" type="number" inputmode="numeric" min="1"></div><div><label for="mc">Category</label><select id="mc">'+cs.map(function(c){return '<option>'+c+'</option>'}).join('')+'</select></div></div><p id="err" style="color:#C0392B;margin:8px 0 0"></p><br><button data-a="addm" style="width:100%">Add to menu</button></div>';
+cs.forEach(function(c){var l=S.menu.filter(function(m){return m.cat==c});if(!l.length)return;h+='<h2>'+c+'</h2><div class="card">';l.forEach(function(m){h+='<div class="item"><span>'+esc(m.name)+'</span><span class="row" style="flex:none"><span class="price">₹'+m.price+'</span><button class="ghost sm" data-a="delm" data-v="'+m.id+'" aria-label="Remove '+esc(m.name)+'">Remove</button></span></div>'});h+='</div>'});
+return h}
+function render(){document.documentElement.className=(S.r&&S.r.type=='restaurant')||(!S.r&&regType=='restaurant')?'rest':'';$('app').innerHTML=!ready?'<p>Loading...</p>':!user?authv():S.r?dash():reg()}
+function err(m){var e=$('err');if(e)e.textContent=m}
+function find(id){return S.menu.filter(function(m){return m.id==id})[0]}
+document.addEventListener('click',function(e){
+var b=e.target.closest('[data-a]');if(!b)return;var a=b.dataset.a,v=b.dataset.v;
+if(a!='reset')rstArm=false;
+if(a=='login'||a=='signup'){var em=$('em').value.trim(),pw=$('pw').value;if(!em||pw.length<6)return err('Enter your email and a password of 6 or more characters.');
+(a=='login'?signInWithEmailAndPassword:createUserWithEmailAndPassword)(auth,em,pw).catch(function(){err(a=='login'?'Wrong email or password.':'Could not create account. The email may already be in use.')});return}
+if(a=='type'){regType=v;document.documentElement.className=v=='restaurant'?'rest':'';document.querySelectorAll('.types button').forEach(function(x){x.classList.toggle('on',x.dataset.v==v)});$('tw').style.display=v=='restaurant'?'block':'none';return}
+if(a=='loc'){var ls=$('ls');ls.textContent='Finding location...';if(!navigator.geolocation){ls.textContent='Location is not available on this device.';return}navigator.geolocation.getCurrentPosition(function(p){loc={lat:p.coords.latitude,lng:p.coords.longitude};ls.textContent='Location saved (accuracy about '+Math.round(p.coords.accuracy)+' m).'},function(){ls.textContent='Could not get location. Allow location access and try again.'},{enableHighAccuracy:true,timeout:15000});return}
+if(a=='reg'){var n=$('rn').value.trim(),o=$('ro').value.trim(),p=$('rp').value.replace(/\D/g,''),c=$('rc').value.trim();
+if(!n||!o||!c)return err('Fill in name, owner and city.');if(p.length<10)return err('Enter a phone number with at least 10 digits.');if(!loc)return err('Tap Use my current location so customers can find you.');
+S.r={type:regType,name:n,owner:o,phone:p,city:c,lat:loc.lat,lng:loc.lng,tables:Math.min(99,Math.max(1,parseInt($('rt').value)||10))};save();tab='new';render();return}
+if(a=='tab'){tab=v}
+else if(a=='tbl'){target=parseInt(v)}
+else if(a=='add'){var m=find(v),c2=cart.filter(function(x){return x.id==v})[0];if(c2)c2.q++;else cart.push({id:m.id,n:m.name,p:m.price,q:1})}
+else if(a=='dec'){cart.forEach(function(x){if(x.id==v)x.q--});cart=cart.filter(function(x){return x.q>0})}
+else if(a=='place'){if(!cart.length)return err('Add at least one item.');if(S.r.type=='restaurant'&&!target)return err('Pick a table first.');
+var t=0;cart.forEach(function(x){t+=x.p*x.q});var lab=S.r.type=='restaurant'?'Table '+target:'Counter #'+(S.orders.length+1);
+addDoc(collection(db,'orders'),{placeId:user.uid,label:lab,items:cart,total:t,status:'new',createdAt:Date.now()});cart=[];target='';tab='orders'}
+else if(a=='done'){updateDoc(doc(db,'orders',v),{status:'done'})}
+else if(a=='clear'){S.orders.filter(function(o){return o.status=='done'}).forEach(function(o){deleteDoc(doc(db,'orders',o.id))})}
+else if(a=='addm'){var nm=$('mn').value.trim(),pr=parseInt($('mp').value);if(!nm||!pr||pr<1)return err('Enter an item name and a price.');
+S.menu.push({id:Date.now(),name:nm,price:pr,cat:$('mc').value});save()}
+else if(a=='delm'){S.menu=S.menu.filter(function(m){return m.id!=v});save()}
+else if(a=='reset'){signOut(auth)}
+render()});
+onAuthStateChanged(auth,async function(u){user=u;S={r:null,menu:[],orders:[],n:0};if(unsub){unsub();unsub=null}
+if(u){try{var s=await getDoc(doc(db,'places',u.uid));if(s.exists()){var d=s.data();S.menu=d.menu||[];delete d.menu;S.r=d}}catch(e){}
+unsub=onSnapshot(query(collection(db,'orders'),where('placeId','==',u.uid)),function(sn){S.orders=sn.docs.map(function(x){var o=x.data();o.id=x.id;return o}).sort(function(a,b){return a.createdAt-b.createdAt});var ae=document.activeElement;if(S.r&&!(ae&&ae.matches('input,select')))render()})}
+ready=true;render()});
+</script>
+</body>
+</html>
